@@ -33,4 +33,24 @@ const targetBytes = fs.statSync(target).size;
 if (targetBytes !== sourceBytes) {
   throw new Error(`incomplete copy: ${targetBytes} of ${sourceBytes} bytes`);
 }
+// Gate-limit self-check: warn on stderr when the delivered picture is past
+// a gate limit (over 1 MiB, or a PNG header wider/taller than 1024 pixels),
+// so a local run surfaces a refusal before submission instead of after it.
+const GATE_MAX_BYTES = 1048576;
+if (targetBytes > GATE_MAX_BYTES) {
+  console.error(`picture cap: entry.png is ${targetBytes} bytes (max ${GATE_MAX_BYTES})`);
+}
+const head = Buffer.alloc(24);
+const fd = fs.openSync(target, "r");
+fs.readSync(fd, head, 0, 24, 0);
+fs.closeSync(fd);
+const isPng = head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+if (isPng) {
+  const width = head.readUInt32BE(16);
+  const height = head.readUInt32BE(20);
+  if (width > 1024 || height > 1024) {
+    console.error(`picture cap: entry.png is ${width}x${height} pixels (max 1024x1024)`);
+  }
+}
+
 console.log(`wrote ${target} (${targetBytes} bytes)`);
